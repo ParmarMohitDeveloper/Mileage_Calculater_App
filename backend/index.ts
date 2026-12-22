@@ -78,7 +78,9 @@ export const startServer = async (): Promise<void> => {
 
 // Only start the Node listener when executed directly (not when imported by worker.mjs)
 const isDirectRun =
-  typeof require !== "undefined" && require.main === module;
+  typeof require !== "undefined" &&
+  typeof module !== "undefined" &&
+  require.main === module;
 
 if (isDirectRun) {
   startServer();
