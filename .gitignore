@@ -1,0 +1,46 @@
+# Environment variables & secrets (NEVER commit these)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.mobileprovision
+
+# Dependencies
+node_modules/
+
+# Build & tool caches
+dist/
+build/
+web-build/
+.wrangler/
+.expo/
+*.tsbuildinfo
+expo-env.d.ts
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
+
+# Local databases / dumps
+*.sqlite
+*.sqlite3
+*.db
+*.sql.bak
+
+# Native generated folders
+frontend/ios/
+frontend/android/
+.kotlin/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db

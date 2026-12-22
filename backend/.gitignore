@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build & Cloudflare Wrangler cache
+dist/
+.wrangler/
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit these)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
+
+# OS junk
+.DS_Store
+Thumbs.db
