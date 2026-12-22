@@ -1,0 +1,15 @@
+name: Publish OTA Update
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish_preview_update:
+    name: Publish Preview Update
+    type: update
+    params:
+      channel: preview
+      branch: main
+      message: "Auto update from main"
