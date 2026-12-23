@@ -4,6 +4,9 @@ import { config, connectDatabase } from "./database/config";
 import { ensureMigrated, runMigrations } from "./database/migrate";
 import fuelSettingsRoutes from "./routes/fuelSettingsRoutes";
 import fuelLogsRoutes from "./routes/fuelLogsRoutes";
+import maintenanceRoutes from "./routes/maintenanceRoutes";
+import expensesRoutes from "./routes/expensesRoutes";
+import syncRoutes from "./routes/syncRoutes";
 
 const app = express();
 
@@ -48,6 +51,9 @@ app.use(
 
 app.use("/api/settings/fuel-price", fuelSettingsRoutes);
 app.use("/api/logs", fuelLogsRoutes);
+app.use("/api/maintenance", maintenanceRoutes);
+app.use("/api/expenses", expensesRoutes);
+app.use("/api/sync", syncRoutes);
 
 app.use((_request: Request, response: Response) => {
   response.status(404).json({ error: "Route not found" });

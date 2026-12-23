@@ -1,18 +1,18 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
-import { useColorScheme } from '@/components/useColorScheme';
-import { fuelApi } from '@/services/api';
+import { CARBON_THEME, MONO_NUMBER_STYLE } from '@/constants/designTokens';
+import { offlineFuelApi } from '@/services/offlineApi';
+import { subscribeSyncUpdates } from '@/services/syncEngine';
 import { FuelLog, FuelSummary } from '@/types/fuel';
 import {
   formatCurrency,
@@ -23,11 +23,9 @@ import {
 const PAGE_SIZE = 15;
 
 export default function HistoryScreen() {
-  const isDark = useColorScheme() === 'dark';
-  const theme = useMemo(() => getTheme(isDark), [isDark]);
+  const theme = CARBON_THEME;
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,24 +33,28 @@ export default function HistoryScreen() {
   const [summary, setSummary] = useState<FuelSummary | null>(null);
 
   const isFetchingMoreRef = useRef(false);
+  const hasLoadedRef = useRef(false);
 
-  const loadFirstPage = useCallback(async (isRefresh = false) => {
+  const loadFirstPage = useCallback(async (silent = false) => {
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
+      if (!silent && !hasLoadedRef.current) {
         setLoading(true);
       }
       setError(null);
-      const data = await fuelApi.getFuelLogs({ limit: PAGE_SIZE, offset: 0 });
+      const data = await offlineFuelApi.getFuelLogs({
+        limit: PAGE_SIZE,
+        offset: 0,
+      });
       setLogs(data.logs);
       setSummary(data.summary);
       setHasMore(data.pagination.has_more);
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load history');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load history');
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -62,7 +64,7 @@ export default function HistoryScreen() {
     setLoadingMore(true);
 
     try {
-      const data = await fuelApi.getFuelLogs({
+      const data = await offlineFuelApi.getFuelLogs({
         limit: PAGE_SIZE,
         offset: logs.length,
       });
@@ -85,9 +87,15 @@ export default function HistoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadFirstPage(false);
+      void loadFirstPage(false);
     }, [loadFirstPage])
   );
+
+  useEffect(() => {
+    return subscribeSyncUpdates(() => {
+      void loadFirstPage(true);
+    });
+  }, [loadFirstPage]);
 
   const handleDelete = useCallback(
     (log: FuelLog) => {
@@ -101,7 +109,7 @@ export default function HistoryScreen() {
             style: 'destructive',
             onPress: async () => {
               try {
-                await fuelApi.deleteFuelLog(log.id);
+                await offlineFuelApi.deleteFuelLog(log.id);
                 await loadFirstPage(true);
               } catch (err) {
                 Alert.alert(
@@ -147,13 +155,6 @@ export default function HistoryScreen() {
       removeClippedSubviews
       onEndReached={() => void loadNextPage()}
       onEndReachedThreshold={0.4}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void loadFirstPage(true)}
-          tintColor={theme.accent}
-        />
-      }
       ListHeaderComponent={
         <View style={{ marginBottom: 14, gap: 12 }}>
           {error && (
@@ -342,12 +343,15 @@ function SummaryTile({
         {label.toUpperCase()}
       </Text>
       <Text
-        style={{
-          fontSize: 18,
-          fontWeight: '800',
-          marginTop: 4,
-          color: highlight ? theme.accent : theme.text,
-        }}>
+        style={[
+          MONO_NUMBER_STYLE,
+          {
+            fontSize: 18,
+            fontWeight: '800',
+            marginTop: 4,
+            color: highlight ? theme.accent : theme.text,
+          },
+        ]}>
         {value}
       </Text>
     </View>
@@ -371,12 +375,15 @@ function Metric({
     <View style={{ alignItems: 'center', flex: 1 }}>
       <Text style={{ fontSize: 10, color: theme.muted }}>{label}</Text>
       <Text
-        style={{
-          fontSize: 13,
-          fontWeight: '800',
-          color: accent ? theme.accent : theme.text,
-          marginTop: 2,
-        }}>
+        style={[
+          MONO_NUMBER_STYLE,
+          {
+            fontSize: 13,
+            fontWeight: '800',
+            color: accent ? theme.accent : theme.text,
+            marginTop: 2,
+          },
+        ]}>
         {value}
         {suffix ? (
           <Text style={{ fontSize: 9, fontWeight: '600', color: theme.muted }}>
@@ -389,48 +396,7 @@ function Metric({
   );
 }
 
-interface Theme {
-  bg: string;
-  card: string;
-  surface: string;
-  border: string;
-  text: string;
-  muted: string;
-  accent: string;
-  accentSoft: string;
-  accentText: string;
-  danger: string;
-  dangerBg: string;
-}
-
-const getTheme = (isDark: boolean): Theme =>
-  isDark
-    ? {
-        bg: '#030712',
-        card: '#111827',
-        surface: '#1f2937',
-        border: '#273244',
-        text: '#f9fafb',
-        muted: '#9ca3af',
-        accent: '#10b981',
-        accentSoft: 'rgba(16, 185, 129, 0.16)',
-        accentText: '#6ee7b7',
-        danger: '#f87171',
-        dangerBg: 'rgba(239, 68, 68, 0.15)',
-      }
-    : {
-        bg: '#f1f5f9',
-        card: '#ffffff',
-        surface: '#f8fafc',
-        border: '#e2e8f0',
-        text: '#0f172a',
-        muted: '#64748b',
-        accent: '#0f766e',
-        accentSoft: '#ccfbf1',
-        accentText: '#115e59',
-        danger: '#dc2626',
-        dangerBg: '#fef2f2',
-      };
+type Theme = typeof CARBON_THEME;
 
 const styles = StyleSheet.create({
   centered: {

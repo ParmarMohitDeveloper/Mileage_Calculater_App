@@ -1,38 +1,44 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 
-import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { CARBON_THEME } from '@/constants/designTokens';
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-
-  const activeColor = isDark ? '#34d399' : '#0f766e';
-  const inactiveColor = isDark ? '#6b7280' : '#94a3b8';
-  const bgColor = isDark ? '#111827' : '#ffffff';
-  const borderColor = isDark ? '#1f2937' : '#e2e8f0';
-
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: activeColor,
-        tabBarInactiveTintColor: inactiveColor,
+        tabBarActiveTintColor: CARBON_THEME.accent,
+        tabBarInactiveTintColor: CARBON_THEME.muted,
         tabBarStyle: {
-          backgroundColor: bgColor,
-          borderTopColor: borderColor,
+          backgroundColor: CARBON_THEME.navBg,
+          borderTopColor: CARBON_THEME.navBorder,
+          borderTopWidth: 1,
+          height: 62,
+          paddingBottom: 8,
+          paddingTop: 6,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '700',
         },
         headerStyle: {
-          backgroundColor: bgColor,
+          backgroundColor: CARBON_THEME.navBg,
+          borderBottomColor: CARBON_THEME.navBorder,
+          borderBottomWidth: 1,
         },
-        headerTintColor: isDark ? '#f9fafb' : '#0f172a',
+        headerTintColor: CARBON_THEME.text,
+        headerTitleStyle: {
+          fontWeight: '800',
+          letterSpacing: -0.3,
+        },
         headerShown: useClientOnlyValue(false, true),
       }}>
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Log',
-          headerTitle: 'Mileage Tracker',
+          title: 'Fuel',
+          headerTitle: 'Fuel & Mileage',
           tabBarIcon: ({ color }) => (
             <SymbolView
               name={{
@@ -41,7 +47,43 @@ export default function TabLayout() {
                 web: 'local_gas_station',
               }}
               tintColor={color}
-              size={24}
+              size={22}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="maintenance"
+        options={{
+          title: 'Maint.',
+          headerTitle: 'Bike Maintenance',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{
+                ios: 'wrench.and.screwdriver.fill',
+                android: 'build',
+                web: 'build',
+              }}
+              tintColor={color}
+              size={22}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="expenses"
+        options={{
+          title: 'Expenses',
+          headerTitle: 'Daily Expenses',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{
+                ios: 'indianrupeesign.square.fill',
+                android: 'account_balance_wallet',
+                web: 'account_balance_wallet',
+              }}
+              tintColor={color}
+              size={22}
             />
           ),
         }}
@@ -59,7 +101,7 @@ export default function TabLayout() {
                 web: 'history',
               }}
               tintColor={color}
-              size={24}
+              size={22}
             />
           ),
         }}
@@ -68,16 +110,16 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: 'Master',
-          headerTitle: 'Fuel Price Master',
+          headerTitle: 'Master & Alerts',
           tabBarIcon: ({ color }) => (
             <SymbolView
               name={{
-                ios: 'indianrupeesign.circle.fill',
+                ios: 'slider.horizontal.3',
                 android: 'tune',
                 web: 'tune',
               }}
               tintColor={color}
-              size={24}
+              size={22}
             />
           ),
         }}

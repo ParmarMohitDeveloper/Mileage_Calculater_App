@@ -1,11 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,8 +13,9 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
-import { useColorScheme } from '@/components/useColorScheme';
-import { fuelApi } from '@/services/api';
+import { CARBON_THEME, MONO_NUMBER_STYLE } from '@/constants/designTokens';
+import { offlineFuelApi } from '@/services/offlineApi';
+import { subscribeSyncUpdates } from '@/services/syncEngine';
 import { FuelLog, FuelSettings, FuelSummary } from '@/types/fuel';
 import {
   calculateReservePreview,
@@ -29,12 +29,11 @@ import {
 } from '@/utils/mileage';
 
 export default function LogScreen() {
-  const isDark = useColorScheme() === 'dark';
-  const theme = useMemo(() => getTheme(isDark), [isDark]);
+  const theme = CARBON_THEME;
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<FuelSettings | null>(null);
@@ -54,21 +53,20 @@ export default function LogScreen() {
   const [notes, setNotes] = useState('');
   const [savingRefill, setSavingRefill] = useState(false);
 
-  const loadData = useCallback(async (isRefresh = false) => {
+  const loadData = useCallback(async (silent = false) => {
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
+      if (!silent && !hasLoadedRef.current) {
         setLoading(true);
       }
       setError(null);
 
-      const dashboard = await fuelApi.getDashboard();
+      const dashboard = await offlineFuelApi.getDashboard();
 
       setSettings(dashboard.settings);
       setSummary(dashboard.summary);
       setActiveLog(dashboard.active_log);
       setLatestCompleted(dashboard.latest_completed);
+      hasLoadedRef.current = true;
 
       // Keep refill price synced with master unless user manually edited it
       setPriceOverride((prev) => {
@@ -76,20 +74,27 @@ export default function LogScreen() {
         return prev;
       });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to load mileage data'
-      );
+      if (!silent) {
+        setError(
+          err instanceof Error ? err.message : 'Failed to load mileage data'
+        );
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadData(false);
+      void loadData(false);
     }, [loadData])
   );
+
+  useEffect(() => {
+    return subscribeSyncUpdates(() => {
+      void loadData(true);
+    });
+  }, [loadData]);
 
   // When master price changes and user hasn't manually edited the rate input, sync it
   const displayedPrice = priceEdited
@@ -143,7 +148,7 @@ export default function LogScreen() {
       setError(null);
       setSuccessBanner(null);
 
-      await fuelApi.createRefill({
+      await offlineFuelApi.createRefill({
         start_odometer_km: parsedStartKm,
         litres: parsedLitres,
         price_per_litre: parsedRate,
@@ -211,7 +216,7 @@ export default function LogScreen() {
       setError(null);
       setSuccessBanner(null);
 
-      const completed = await fuelApi.completeReserve(activeLog.id, {
+      const completed = await offlineFuelApi.completeReserve(activeLog.id, {
         end_odometer_km: parsedReserveKm,
       });
 
@@ -250,13 +255,6 @@ export default function LogScreen() {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.bg }}
         contentContainerStyle={styles.container}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void loadData(true)}
-            tintColor={theme.accent}
-          />
-        }
         keyboardShouldPersistTaps="handled">
         {error && (
           <View style={[styles.alertBox, { backgroundColor: theme.dangerBg, borderColor: theme.danger }]}>
@@ -273,32 +271,50 @@ export default function LogScreen() {
         )}
 
         {/* Quick Stats Banner */}
+        <View style={[styles.heroCard, { backgroundColor: theme.heroBg, borderColor: theme.heroBorder }]}>
+          <Text style={[styles.statLabel, { color: theme.accentText }]}>
+            {latestCompleted ? 'LAST CYCLE MILEAGE' : 'AVG BIKE MILEAGE'}
+          </Text>
+          <Text style={[styles.heroValue, MONO_NUMBER_STYLE, { color: theme.accent }]}>
+            {latestCompleted?.mileage_kmpl != null
+              ? `${formatNumber(latestCompleted.mileage_kmpl)}`
+              : summary?.avg_mileage_kmpl != null
+                ? `${formatNumber(summary.avg_mileage_kmpl)}`
+                : '—'}
+            <Text style={[styles.statUnit, { color: theme.subtext }]}> km/L</Text>
+          </Text>
+          <View style={styles.heroMetaRow}>
+            <View style={[styles.heroChip, { backgroundColor: theme.accentSoft }]}>
+              <Text style={[styles.heroChipText, MONO_NUMBER_STYLE, { color: theme.accentText }]}>
+                {latestCompleted?.cost_per_km != null
+                  ? `${formatCurrency(latestCompleted.cost_per_km)}/km`
+                  : summary?.avg_cost_per_km != null
+                    ? `${formatCurrency(summary.avg_cost_per_km)}/km`
+                    : '— /km'}
+              </Text>
+            </View>
+            <View style={[styles.heroChip, { backgroundColor: theme.surface }]}>
+              <Text style={[styles.heroChipText, MONO_NUMBER_STYLE, { color: theme.subtext }]}>
+                {summary ? `${summary.total_cycles} cycles • ${formatCurrency(summary.total_cost)}` : '0 cycles'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
         <View style={styles.statsRow}>
           <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.statLabel, { color: theme.muted }]}>
-              {latestCompleted ? 'LAST MILEAGE' : 'AVG MILEAGE'}
-            </Text>
-            <Text style={[styles.statValue, { color: theme.accent }]}>
-              {latestCompleted?.mileage_kmpl != null
-                ? `${formatNumber(latestCompleted.mileage_kmpl)}`
-                : summary?.avg_mileage_kmpl != null
-                  ? `${formatNumber(summary.avg_mileage_kmpl)}`
-                  : '—'}
-              <Text style={[styles.statUnit, { color: theme.muted }]}> km/L</Text>
+            <Text style={[styles.statLabel, { color: theme.muted }]}>TOTAL DISTANCE</Text>
+            <Text style={[styles.statValue, MONO_NUMBER_STYLE, { color: theme.text }]}>
+              {summary ? formatNumber(summary.total_distance_km, 0) : '0'}
+              <Text style={[styles.statUnit, { color: theme.muted }]}> km</Text>
             </Text>
           </View>
 
           <View style={[styles.statCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.statLabel, { color: theme.muted }]}>
-              {latestCompleted ? 'LAST COST / KM' : 'AVG COST / KM'}
-            </Text>
-            <Text style={[styles.statValue, { color: theme.text }]}>
-              {latestCompleted?.cost_per_km != null
-                ? formatCurrency(latestCompleted.cost_per_km)
-                : summary?.avg_cost_per_km != null
-                  ? formatCurrency(summary.avg_cost_per_km)
-                  : '—'}
-              <Text style={[styles.statUnit, { color: theme.muted }]}> /km</Text>
+            <Text style={[styles.statLabel, { color: theme.muted }]}>MASTER PETROL</Text>
+            <Text style={[styles.statValue, MONO_NUMBER_STYLE, { color: theme.text }]}>
+              {settings ? formatCurrency(settings.price_per_litre) : '—'}
+              <Text style={[styles.statUnit, { color: theme.muted }]}> /L</Text>
             </Text>
           </View>
         </View>
@@ -390,9 +406,11 @@ export default function LogScreen() {
               disabled={savingReserve}
               onPress={() => void handleCompleteReserve()}>
               {savingReserve ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={theme.onAccent} />
               ) : (
-                <Text style={styles.primaryBtnText}>Calculate & Save Reserve</Text>
+                <Text style={[styles.primaryBtnText, { color: theme.onAccent }]}>
+                  Calculate & Save Reserve
+                </Text>
               )}
             </Pressable>
           </View>
@@ -510,16 +528,18 @@ export default function LogScreen() {
             style={({ pressed }) => [
               styles.primaryBtn,
               {
-                backgroundColor: isDark ? '#0d9488' : '#0f766e',
+                backgroundColor: theme.accent,
                 opacity: savingRefill || pressed ? 0.85 : 1,
               },
             ]}
             disabled={savingRefill}
             onPress={handleSaveRefill}>
             {savingRefill ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={theme.onAccent} />
             ) : (
-              <Text style={styles.primaryBtnText}>Save Refill</Text>
+              <Text style={[styles.primaryBtnText, { color: theme.onAccent }]}>
+                Save Refill
+              </Text>
             )}
           </Pressable>
         </View>
@@ -562,51 +582,7 @@ function PreviewStat({
   );
 }
 
-interface Theme {
-  bg: string;
-  card: string;
-  surface: string;
-  inputBg: string;
-  border: string;
-  text: string;
-  muted: string;
-  accent: string;
-  accentSoft: string;
-  accentText: string;
-  danger: string;
-  dangerBg: string;
-}
-
-const getTheme = (isDark: boolean): Theme =>
-  isDark
-    ? {
-        bg: '#030712',
-        card: '#111827',
-        surface: '#1f2937',
-        inputBg: '#0b1220',
-        border: '#273244',
-        text: '#f9fafb',
-        muted: '#9ca3af',
-        accent: '#10b981',
-        accentSoft: 'rgba(16, 185, 129, 0.16)',
-        accentText: '#6ee7b7',
-        danger: '#f87171',
-        dangerBg: 'rgba(239, 68, 68, 0.15)',
-      }
-    : {
-        bg: '#f1f5f9',
-        card: '#ffffff',
-        surface: '#f8fafc',
-        inputBg: '#ffffff',
-        border: '#e2e8f0',
-        text: '#0f172a',
-        muted: '#64748b',
-        accent: '#0f766e',
-        accentSoft: '#ccfbf1',
-        accentText: '#115e59',
-        danger: '#dc2626',
-        dangerBg: '#fef2f2',
-      };
+type Theme = typeof CARBON_THEME;
 
 const styles = StyleSheet.create({
   centered: {
@@ -632,13 +608,38 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
+  },
+  heroCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+  },
+  heroValue: {
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  heroMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  heroChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  heroChipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   statCard: {
     flex: 1,
     borderWidth: 1,
     borderRadius: 14,
-    padding: 14,
+    padding: 13,
   },
   statLabel: {
     fontSize: 11,

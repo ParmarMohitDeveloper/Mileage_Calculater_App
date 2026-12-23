@@ -60,9 +60,12 @@ export interface CreateRefillPayload {
   litres: number;
   price_per_litre?: number;
   notes?: string;
+  filled_at?: string;
+  client_uuid?: string;
 }
 
 export interface CompleteReservePayload {
   end_odometer_km: number;
   notes?: string;
+  reserve_at?: string;
 }

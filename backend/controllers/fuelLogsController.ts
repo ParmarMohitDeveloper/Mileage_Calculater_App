@@ -303,8 +303,30 @@ export const createRefill = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { start_odometer_km, litres, price_per_litre, notes, filled_at } =
-      req.body ?? {};
+    const {
+      start_odometer_km,
+      litres,
+      price_per_litre,
+      notes,
+      filled_at,
+      client_uuid,
+    } = req.body ?? {};
+
+    const cleanClientUuid =
+      typeof client_uuid === "string" && client_uuid.trim().length > 0
+        ? client_uuid.trim().slice(0, 64)
+        : null;
+
+    if (cleanClientUuid) {
+      const existing = await pool.query<FuelLogRow>(
+        `SELECT ${LOG_COLUMNS} FROM fuel_logs WHERE client_uuid = $1 LIMIT 1`,
+        [cleanClientUuid]
+      );
+      if (existing.rows.length > 0) {
+        res.status(200).json(mapFuelLog(existing.rows[0]));
+        return;
+      }
+    }
 
     const startKm = Number(start_odometer_km);
     const fuelLitres = Number(litres);
@@ -364,9 +386,12 @@ export const createRefill = async (
          total_cost,
          status,
          notes,
-         filled_at
+         filled_at,
+         client_uuid
        )
-       VALUES ($1, $2, $3, $4, 'active', $5, COALESCE($6, NOW()))
+       VALUES ($1, $2, $3, $4, 'active', $5, COALESCE($6, NOW()), $7)
+       ON CONFLICT (client_uuid) WHERE client_uuid IS NOT NULL
+       DO UPDATE SET updated_at = fuel_logs.updated_at
        RETURNING ${LOG_COLUMNS}`,
       [
         round2(startKm),
@@ -375,6 +400,7 @@ export const createRefill = async (
         totalCost,
         cleanNotes,
         filledAtDate,
+        cleanClientUuid,
       ]
     );
 
